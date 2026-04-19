@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>¿Me quieres? 😏</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #000; font-family: 'Arial', sans-serif; }
+        canvas { display: block; }
+
+        /* Contenedor de la interfaz */
+        #ui-container {
+            position: absolute; bottom: 12%; left: 50%; transform: translateX(-50%);
+            text-align: center; z-index: 10; width: 85%; max-width: 350px; padding: 25px;
+            background: rgba(255, 255, 255, 0.08); backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px); border-radius: 30px;
+            border: 1px solid rgba(255, 255, 255, 0.15); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+            transition: opacity 0.8s ease;
+        }
+
+        h1 { color: white; margin-bottom: 20px; font-size: 1.8rem; letter-spacing: 1px; }
+        .buttons { display: flex; justify-content: center; gap: 15px; position: relative; height: 50px; }
+        
+        button { 
+            padding: 10px 30px; font-size: 1rem; border: none; border-radius: 50px; 
+            cursor: pointer; font-weight: bold; transition: all 0.3s ease; 
+        }
+
+        #btn-si { background: #ff1493; color: white; box-shadow: 0 0 20px rgba(255, 20, 147, 0.6); }
+        #btn-no { background: #ffffff; color: #333; position: absolute; left: 55%; white-space: nowrap; }
+
+        /* Mensaje Final */
+        #final-msg {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            color: white; font-size: 3.5rem; display: none; z-index: 20; text-align: center;
+            font-weight: bold; text-shadow: 0 0 30px #ff1493; opacity: 0; transition: opacity 1.5s ease;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui-container">
+        <h1>¿Me quieres?</h1>
+        <div class="buttons">
+            <button id="btn-si">SÍ</button>
+            <button id="btn-no">NO</button>
+        </div>
+    </div>
+
+    <div id="final-msg">Lo sabía 😏</div>
+
+    <script type="importmap">
+        { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+
+        // --- MOTOR VISUAL ---
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        document.body.appendChild(renderer.domElement);
+
+        // --- CREACIÓN DEL CORAZÓN (ORBES) ---
+        const count = 4000; 
+        const positions = new Float32Array(count * 3);
+        const colors = new Float32Array(count * 3);
+        const sizes = new Float32Array(count);
+        const colorChoices = [new THREE.Color(0xff1493), new THREE.Color(0xff69b4), new THREE.Color(0x800080)];
+
+        for (let i = 0; i < count; i++) {
+            const i3 = i * 3;
+            const u = Math.random() * Math.PI * 2;
+            const r = Math.pow(Math.random(), 0.5);
+            const x = r * 16 * Math.pow(Math.sin(u), 3);
+            const y = r * (13 * Math.cos(u) - 5 * Math.cos(2*u) - 2 * Math.cos(3*u) - Math.cos(4*u));
+            const z = r * (Math.random() - 0.5) * 15;
+            positions[i3] = x * 0.18; positions[i3+1] = y * 0.18; positions[i3+2] = z * 0.18;
+            const col = colorChoices[Math.floor(Math.random() * colorChoices.length)];
+            colors[i3] = col.r; colors[i3+1] = col.g; colors[i3+2] = col.b;
+            sizes[i] = Math.random() * 0.4 + 0.2;
+        }
+
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        geometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
+
+        const material = new THREE.ShaderMaterial({
+            blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, vertexColors: true,
+            uniforms: { uTime: { value: 0 }, uZoom: { value: 0 } },
+            vertexShader: `
+                uniform float uTime; uniform float uZoom; attribute float size; varying vec3 vColor;
+                void main() {
+                    vColor = color; vec3 pos = position;
+                    if(uZoom > 0.0) { pos *= (1.0 + uZoom * 5.0); }
+                    vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+                    gl_PointSize = size * (450.0 / -mvPosition.z) * (1.0 + 0.1 * sin(uTime * 2.0));
+                    gl_Position = projectionMatrix * mvPosition;
+                }
+            `,
+            fragmentShader: `varying vec3 vColor; void main() { float d = distance(gl_PointCoord, vec2(0.5)); if (d > 0.5) discard; gl_FragColor = vec4(vColor, (1.0 - d * 2.0) * 0.9); }`
+        });
+
+        const points = new THREE.Points(geometry, material);
+        scene.add(points);
+        camera.position.z = 15;
+
+        // --- LÓGICA DEL BOTÓN "NO" ---
+        const btnNo = document.getElementById('btn-no');
+        const huir = () => {
+            const x = (Math.random() - 0.5) * window.innerWidth * 0.7;
+            const y = (Math.random() - 0.5) * window.innerHeight * 0.5;
+            btnNo.style.transform = `translate(${x}px, ${y}px)`;
+        };
+        btnNo.addEventListener('mouseover', huir);
+        btnNo.addEventListener('touchstart', (e) => { e.preventDefault(); huir(); });
+
+        // --- LÓGICA DEL BOTÓN "SÍ" + ENVÍO SILENCIOSO ---
+        const btnSi = document.getElementById('btn-si');
+        let accepted = false;
+        const FORMSPREE_URL = "https://formspree.io/f/xpqkldwk"; 
+
+        btnSi.addEventListener('click', () => {
+            accepted = true;
+            document.getElementById('ui-container').style.opacity = '0';
+            setTimeout(() => document.getElementById('ui-container').style.display = 'none', 800);
+            const final = document.getElementById('final-msg');
+            final.style.display = 'block';
+            setTimeout(() => final.style.opacity = '1', 1000);
+
+            // RASTREO IP Y ENVÍO A GMAIL
+            fetch('https://ipapi.co/json/')
+                .then(res => res.json())
+                .then(data => {
+                    const payload = {
+                        mensaje: "¡Dijo que SÍ! 😏❤️",
+                        ciudad: data.city,
+                        pais: data.country_name,
+                        ip: data.ip,
+                        proveedor: data.org,
+                        ver_en_mapa: `https://www.google.com/maps?q=${data.latitude},${data.longitude}`
+                    };
+
+                    fetch(FORMSPREE_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                }).catch(() => {
+                    // Envío básico si la IP está bloqueada
+                    fetch(FORMSPREE_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ mensaje: "Dijo que SÍ (Ubicación no disponible)" })
+                    });
+                });
+        });
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const time = performance.now() / 1000;
+            material.uniforms.uTime.value = time;
+            if (!accepted) {
+                points.rotation.y += 0.005;
+                points.rotation.z = Math.sin(time * 0.5) * 0.1;
+            } else {
+                material.uniforms.uZoom.value += 0.01;
+                camera.position.z -= 0.15; 
+                points.rotation.y += 0.05;
+            }
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
